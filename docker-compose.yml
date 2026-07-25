@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mrms}
+      POSTGRES_USER: ${POSTGRES_USER:-mrms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mrms}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mrms} -d ${POSTGRES_DB:-mrms}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: ${ConnectionStrings__Default:-Host=db;Port=5432;Database=mrms;Username=mrms;Password=mrms}
+      Jwt__SigningKey: ${Jwt__SigningKey:?set Jwt__SigningKey in .env}
+      Jwt__Issuer: ${Jwt__Issuer:-mrms}
+      Jwt__Audience: ${Jwt__Audience:-mrms-client}
+      Seed__AdminUsername: ${Seed__AdminUsername:-admin}
+      Seed__AdminPassword: ${Seed__AdminPassword:?set Seed__AdminPassword in .env}
+      Seed__AdminEmail: ${Seed__AdminEmail:-admin@example.com}
+      Seed__SeedDemoData: ${Seed__SeedDemoData:-true}
+      Cors__Origins__0: ${Cors__Origins__0:-http://localhost:3100}
+      Cors__Origins__1: ${Cors__Origins__1:-http://localhost:3100}
+    ports:
+      - "8080:8080"
+    volumes:
+      - attachment-data:/app/data/attachments
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api}
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api}
+    ports:
+      - "${FRONTEND_PORT:-3100}:3000"
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
+  attachment-data:
